@@ -1,0 +1,119 @@
+// File: press_machine_fsm.v
+// Implementasi FSM Mesin Press berdasarkan Step 3 & Step 6
+module press_machine_fsm (
+    input wire clk,
+    input wire reset,
+    // Input Sensor (1 = Triggered/Active)
+    input wire temp_warn,
+    input wire temp_crit,
+    input wire vib_warn,
+    input wire vib_crit,
+    input wire speed_warn,
+    input wire speed_crit,
+    input wire flow_warn,
+    input wire flow_crit,
+    input wire force_warn,
+    input wire force_crit,
+    
+    // Output Aktuator
+    output reg servo_motor,     
+    output reg solenoid_valve,  
+    output reg hydraulic_act,   
+    output reg pneumatic_act,   
+    output reg electric_motor,  
+    output reg stepper_motor,   
+    output reg [3:0] current_state_out // Sinyal yang akan dilihat di grafik
+);
+
+    // Definisi State (Binary Encoding)
+    parameter S0_NORMAL         = 4'd0;
+    parameter S1_TEMP_WARN      = 4'd1;
+    parameter S2_TEMP_CRIT      = 4'd2;
+    parameter S3_VIB_WARN       = 4'd3;
+    parameter S4_VIB_CRIT       = 4'd4;
+    parameter S5_SPEED_WARN     = 4'd5;
+    parameter S6_SPEED_CRIT     = 4'd6;
+    parameter S7_FLOW_WARN      = 4'd7;
+    parameter S8_FLOW_CRIT      = 4'd8;
+    parameter S9_FORCE_WARN     = 4'd9;
+    parameter S10_FORCE_CRIT    = 4'd10;
+
+    reg [3:0] state, next_state;
+
+    // Output Logic ke Pin Luar (Monitoring)
+    assign current_state_out = state;
+
+    // 1. State Register Update (Sequential Logic)
+    always @(posedge clk or posedge reset) begin
+        if (reset)
+            state <= S0_NORMAL;
+        else
+            state <= next_state;
+    end
+
+    // 2. Next State Logic (Combinational Logic)
+    always @(*) begin
+        case (state)
+            S0_NORMAL: begin
+                // Priority Check: Critical
+                if (temp_crit) next_state = S2_TEMP_CRIT;
+                else if (vib_crit) next_state = S4_VIB_CRIT;
+                else if (speed_crit) next_state = S6_SPEED_CRIT;
+                else if (flow_crit) next_state = S8_FLOW_CRIT;
+                else if (force_crit) next_state = S10_FORCE_CRIT;
+                // Priority Check: Warning
+                else if (temp_warn) next_state = S1_TEMP_WARN;
+                else if (vib_warn) next_state = S3_VIB_WARN;
+                else if (speed_warn) next_state = S5_SPEED_WARN;
+                else if (flow_warn) next_state = S7_FLOW_WARN;
+                else if (force_warn) next_state = S9_FORCE_WARN;
+                // Default
+                else next_state = S0_NORMAL;
+            end
+            
+            // Logika Transisi dari Warning
+            S1_TEMP_WARN: begin
+                if (temp_crit) next_state = S2_TEMP_CRIT;
+                else if (!temp_warn) next_state = S0_NORMAL;
+                else next_state = S1_TEMP_WARN;
+            end
+
+            // Logic Absorbing State / Critical latching
+            S2_TEMP_CRIT: next_state = S2_TEMP_CRIT; 
+            S4_VIB_CRIT:  next_state = S4_VIB_CRIT;
+            S6_SPEED_CRIT: next_state = S6_SPEED_CRIT;
+            S8_FLOW_CRIT: next_state = S8_FLOW_CRIT;
+            S10_FORCE_CRIT: next_state = S10_FORCE_CRIT;
+
+            // Transisi default untuk Warning yang tidak disebutkan
+            default: next_state = S0_NORMAL; 
+        endcase
+    end
+
+    // 3. Output Logic (Aktuator) based on State
+    always @(*) begin
+        // Default values (Safe state / Off)
+        servo_motor = 0; solenoid_valve = 0; hydraulic_act = 0;
+        pneumatic_act = 0; electric_motor = 0; stepper_motor = 0;
+
+        case (state)
+            S0_NORMAL: begin
+                // Semua berjalan normal
+                servo_motor = 1; hydraulic_act = 1; electric_motor = 1; stepper_motor = 1;
+            end
+            
+            S1_TEMP_WARN, S3_VIB_WARN, S5_SPEED_WARN, S7_FLOW_WARN, S9_FORCE_WARN: begin
+                // Kondisi Warning: Aktifkan penyesuaian
+                servo_motor = 1; solenoid_valve = 1; hydraulic_act = 1;
+                pneumatic_act = 1; electric_motor = 1; stepper_motor = 1;
+            end
+
+            S2_TEMP_CRIT, S4_VIB_CRIT, S6_SPEED_CRIT, S8_FLOW_CRIT, S10_FORCE_CRIT: begin
+                // Kondisi Kritis: Shutdown major components
+                servo_motor = 0; solenoid_valve = 1; 
+                hydraulic_act = 0; pneumatic_act = 0;
+                electric_motor = 0; stepper_motor = 0;
+            end
+        endcase
+    end
+endmodule

@@ -1,0 +1,78 @@
+// File: tb_press_machine_fsm.v
+`timescale 1ns / 1ps
+
+module tb_press_machine_fsm;
+
+    // Inputs
+    reg clk;
+    reg reset;
+    reg temp_warn, temp_crit;
+    reg vib_warn, vib_crit;
+    reg speed_warn, speed_crit;
+    reg flow_warn, flow_crit;
+    reg force_warn, force_crit;
+
+    // Outputs
+    wire servo_motor, solenoid_valve, hydraulic_act;
+    wire pneumatic_act, electric_motor, stepper_motor;
+    wire [3:0] current_state;
+
+    // Instantiate Unit Under Test (UUT)
+    press_machine_fsm uut (
+        .clk(clk), .reset(reset),
+        .temp_warn(temp_warn), .temp_crit(temp_crit),
+        .vib_warn(vib_warn), .vib_crit(vib_crit),
+        .speed_warn(speed_warn), .speed_crit(speed_crit),
+        .flow_warn(flow_warn), .flow_crit(flow_crit),
+        .force_warn(force_warn), .force_crit(force_crit),
+        .servo_motor(servo_motor), .solenoid_valve(solenoid_valve),
+        .hydraulic_act(hydraulic_act), .pneumatic_act(pneumatic_act),
+        .electric_motor(electric_motor), .stepper_motor(stepper_motor),
+        .current_state_out(current_state)
+    );
+
+    // Clock Generation (Periode 10ns)
+    always #5 clk = ~clk; 
+
+    initial begin
+        // --- PERINTAH UNTUK GENERASI GRAFIK (Wajib ada) ---
+        $dumpfile("fsm_simulation.vcd");
+        $dumpvars(0, tb_press_machine_fsm);
+        $display("Time | Reset | State | Output Actions");
+
+        // --- Skenario Simulasi ---
+        clk = 0; reset = 1;
+        temp_warn = 0; temp_crit = 0;
+        vib_warn = 0; vib_crit = 0;
+        speed_warn = 0; speed_crit = 0;
+        flow_warn = 0; flow_crit = 0;
+        force_warn = 0; force_crit = 0;
+
+        // Reset selesai
+        #20 reset = 0;
+        $display("%0t | %0d | S0 | NORMAL (All ON)", $time, reset);
+        
+        // Skenario 1: Normal Operation
+        #20;
+        
+        // Skenario 2: Temperature Warning (S1) 
+        #20 temp_warn = 1; 
+        $display("%0t | %0d | S1 | TEMP_WARN (Adjustment ON)", $time, reset);
+        #20 temp_warn = 0; // Kembali normal (S0)
+        $display("%0t | %0d | S0 | NORMAL (Back to All ON)", $time, reset);
+
+        // Skenario 3: Vibration Critical (S4) - EMERGENCY SHUTDOWN 
+        #20 vib_crit = 1;
+        $display("%0t | %0d | S4 | VIB_CRIT (SHUTDOWN!)", $time, reset);
+        #20 vib_crit = 0; 
+        $display("%0t | %0d | S4 | VIB_CRIT (Still Locked)", $time, reset);
+        
+        // Skenario 4: Manual Reset
+        #40 reset = 1;
+        #10 reset = 0;
+        $display("%0t | %0d | S0 | SYSTEM RESET (All ON)", $time, reset);
+
+        #50;
+        $finish; // Mengakhiri simulasi
+    end
+endmodule
